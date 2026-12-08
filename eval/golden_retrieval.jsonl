@@ -1,0 +1,15 @@
+{"dataset":"retail_bi","id":"ret-01","question":"2026年6月到11月每个月的销售额和订单数是多少？","tables":["fact_sales_order"],"note":"单事实表就够"}
+{"dataset":"retail_bi","id":"ret-02","question":"销售额最高的5个商品品类是哪些？","tables":["fact_sales_order_item","dim_product","dim_category"],"note":"品类要经明细->商品->品类三级"}
+{"dataset":"retail_bi","id":"ret-03","question":"哪些门店的退货率高于公司平均？","tables":["fact_return_order","fact_sales_order","dim_store"],"note":"退货率必须同时召回退货与订单两张事实表"}
+{"dataset":"retail_bi","id":"ret-04","question":"2026年10月各门店的目标达成率","tables":["ops_store_target","dim_store","fact_sales_order"],"note":"目标表按月挂在门店上"}
+{"dataset":"retail_bi","id":"ret-05","question":"各门店的费用率是多少？","tables":["fin_store_expense","dim_store"],"note":"费用表独立于销售事实"}
+{"dataset":"retail_bi","id":"ret-06","question":"当前库存金额最高的商品有哪些？","tables":["fact_inventory_snapshot","dim_product"],"note":"库存是周快照，只取最新一天"}
+{"dataset":"retail_bi","id":"ret-07","question":"各类客服工单的平均处理时长是多少？","tables":["crm_ticket"],"note":"单表，不该被销售事实干扰"}
+{"dataset":"retail_bi","id":"ret-08","question":"采购金额最高的供应商是哪些？","tables":["fact_purchase_order","dim_supplier"],"note":"采购链路与销售链路分开"}
+{"dataset":"retail_bi","id":"ret-09","question":"各会员等级的消费金额分布","tables":["dim_customer","dim_customer_level","fact_sales_order"],"note":"会员等级要两步关联"}
+{"dataset":"retail_bi","id":"ret-10","question":"各大区的销售额排名","tables":["dim_region","dim_store","fact_sales_order"],"note":"大区->门店->订单"}
+{"dataset":"retail_bi","id":"ret-11","question":"各渠道的客单价是多少？","tables":["dim_channel","fact_sales_order"],"note":"客单价 = 销售额 / 订单数"}
+{"dataset":"retail_bi","id":"ret-12","question":"销售额最高的品牌是哪些？","tables":["dim_brand","dim_product","fact_sales_order_item"],"note":"品牌挂在商品上"}
+{"dataset":"retail_bi","id":"ret-13","question":"各门店的客流量情况","tables":["fact_customer_visit","dim_store"],"note":"客流是独立事实表"}
+{"dataset":"retail_bi","id":"ret-14","question":"优惠券的核销情况怎么样？","tables":["dim_coupon","fact_sales_order"],"note":"订单头带 coupon_id"}
+{"dataset":"retail_bi","id":"ret-15","question":"供应商到货是否及时？","tables":["fact_supplier_delivery","dim_supplier"],"note":"到货及时率在独立事实表"}

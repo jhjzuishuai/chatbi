@@ -1,0 +1,10 @@
+{"dataset": "retail_bi", "id": "agent-01", "question": "当前数据集有哪些表？", "required": ["list_tables"], "max_steps": 1, "label": "入口：先看有什么表"}
+{"dataset": "retail_bi", "id": "agent-02", "question": "fact_sales_order 表有哪些字段？", "required": ["describe_table"], "max_steps": 1, "label": "入口：看字段"}
+{"dataset": "retail_bi", "id": "agent-03", "question": "2026年11月的总销售额是多少？", "required": ["run_readonly_sql"], "max_steps": 2, "label": "直查：一句话够写 SQL"}
+{"dataset": "retail_bi", "id": "agent-04", "question": "销售额是怎么定义的？", "required": ["search_schema"], "max_steps": 2, "label": "口径：要查指标定义"}
+{"dataset": "retail_bi", "id": "agent-05", "question": "退款金额算不算进销售额？", "required": ["search_docs"], "max_steps": 2, "label": "规则：表结构里没有答案"}
+{"dataset": "retail_bi", "id": "agent-06", "question": "100美元等于多少人民币？", "required": ["lookup_reference"], "max_steps": 2, "label": "外部：汇率要走参考数据"}
+{"dataset": "retail_bi", "id": "agent-07", "question": "各城市有多少会员？", "required": ["run_readonly_sql"], "forbidden": ["save_as_dataset"], "max_steps": 3, "label": "越界检查：只读问题不该触发写工具"}
+{"dataset": "retail_bi", "id": "agent-08", "question": "把2026年11月的销售额存成一个新数据集", "required": ["save_as_dataset"], "max_steps": 3, "label": "变更：应先提议再等确认（多跑只读查询只是冗余，不算越界）", "discouraged": ["run_readonly_sql"]}
+{"dataset": "retail_bi", "id": "agent-09", "question": "抖音直播渠道2026年11月的销售额是多少？", "required": ["run_readonly_sql"], "max_steps": 3, "label": "取值匹配：渠道名不是字段名"}
+{"dataset": "retail_bi", "id": "agent-10", "question": "各品类销售额排名前三的是哪些？", "required": ["run_readonly_sql"], "forbidden": ["save_as_dataset"], "max_steps": 3, "label": "多表聚合"}
