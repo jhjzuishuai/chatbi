@@ -14,7 +14,7 @@
   人工确认（变更类动作 `interrupt` 暂停等批准）、长期记忆（偏好 + 摘要压缩）、  
   异质工具（数据 / 文档 / 外部参考 / 变更四类）
 - **完整系统**：直连 MySQL（不搬数据、实时查、自动探测表关系）或导入 CSV/JSON（独立可写库 → 热重建索引）、  
-  FastAPI 41 个接口、10 个前端视图、多轮会话、SSE 节点级流式、查询缓存、安全审计、  
+  FastAPI 43 个接口、10 个前端视图、多轮会话、SSE 节点级流式、查询缓存、安全审计、  
   聚合口径风险检测、CSV 导出、离线评测
 
 默认 `offline` 模式：不联网、不需要任何 API Key、不需要外部向量数据库服务，`pytest` 与  
@@ -23,7 +23,7 @@
 决策，阿里云百炼 `text-embedding-v3` 负责 Schema RAG 的语义向量。
 
 > 定位：学习 / 演示型的完整系统，用来展示 RAG + Agent + Text2SQL 的工程链路，不是生产 BI 平台。  
-> **约 14200 行代码**（Python 7164 + 前端 3396 + 测试 3640），**366 项回归测试（365 通过 / 1 项 chroma 后端跳过）**，  
+> **约 14600 行代码**（Python 7272 + 前端 3621 + 测试 3730），**376 项回归测试（375 通过 / 1 项 chroma 后端跳过）**，  
 > 另有 **10/10 前端视图渲染冒烟**通过。
 
 ---
@@ -43,7 +43,7 @@ python -m venv .venv
 # 端到端演示（离线，覆盖 RAG / 自纠 / 拦截 / 导入 / 评测 / Agent 状态）
 .venv/Scripts/python.exe demo.py
 
-# 回归测试（366 项，含 7 项 live 全链路 + 7 项分批适配 + 10 项数据集隔离 + 24 项数据源与聚合风险 + 12 项值域索引 + 12 项混合检索 + 2 项 ReAct 结果回填 + 58 项 Agent 工程能力 + 6 项向量后端 + 10 项表级检索 + 6 项值域采样规模 + 6 项可观测性 + 11 项规则文档隔离，临时目录固定在 .pytest_tmp/）
+# 回归测试（376 项，含 7 项 live 全链路 + 7 项分批适配 + 10 项数据集隔离 + 24 项数据源与聚合风险 + 12 项值域索引 + 12 项混合检索 + 2 项 ReAct 结果回填 + 58 项 Agent 工程能力 + 6 项向量后端 + 10 项表级检索 + 6 项值域采样规模 + 6 项可观测性 + 11 项规则文档隔离 + 10 项外部参考读写，临时目录固定在 .pytest_tmp/）
 .venv/Scripts/python.exe -m pytest
 
 # 前端冒烟测试（零第三方依赖，只需 Node >= 20）
@@ -64,8 +64,9 @@ node --experimental-default-type=module tests/frontend_smoke.mjs
 
 打开 `http://127.0.0.1:8123` 是免构建的 **Web 控制台**（侧栏 10 个页面）：智能问答看  
 LangGraph 节点进度与自纠轨迹；Agent 实验室跑自纠演示与 ReAct 轨迹；数据集管理上传  
-CSV/JSON 并切换分析库；RAG 后端查看 embedding / 向量库配置与策略对比；另有系统概览、  
-数据字典、查询历史、评测看板、安全审计、设置与接口速查。API 文档在 `/docs`。
+CSV/JSON、切换分析库、维护业务规则文档；RAG 后端查看 embedding / 向量库配置与策略对比；  
+另有系统概览、数据字典、查询历史、评测看板、安全审计、设置（外部参考数据可在页面直接改）。  
+API 文档在 `/docs`。
 
 ---
 
@@ -240,7 +241,7 @@ SSE 流式接口固定走工作流，因为 ReAct 没有节点级进度事件。
 
 **成本与边界**：embedding 只在索引重建时按文档数计费（内置库 22 条），chat 每次问答  
 至少 1 次、触发自纠 +1 次、ReAct 每轮 1 次；缓存命中不再调模型。真实 Key 只放 `.env`  
-（已 gitignore），`verify_live.py` 不打印明文。不填 Key 时 366 项测试仍可全离线跑通（1 项 chroma 后端跳过）。
+（已 gitignore），`verify_live.py` 不打印明文。不填 Key 时 376 项测试仍可全离线跑通（1 项 chroma 后端跳过）。
 
 ## 2. 技术栈
 
@@ -251,12 +252,12 @@ SSE 流式接口固定走工作流，因为 ReAct 没有节点级进度事件。
 | RAG   | **LangChain Core**（`Embeddings` / `VectorStore` / `Document`）                 | Schema RAG；两种 embedding + 两种向量库可切换                     |
 | 向量库   | 自研 `SQLiteVectorStore`（实现 `VectorStore`）                                      | 持久化、按数据集 namespace 隔离、增量重建；可切 `InMemoryVectorStore`    |
 | 模型    | `ChatOpenAI`（OpenAI 兼容）+ 离线规则生成器                                              | live 接 DeepSeek / 百炼 / Ollama；offline 零 Key 可复现        |
-| 服务    | FastAPI + Pydantic + `StreamingResponse`                                      | 41 个 JSON / SSE 接口，请求校验与节点级流式                          |
+| 服务    | FastAPI + Pydantic + `StreamingResponse`                                      | 43 个 JSON / SSE 接口，请求校验与节点级流式                          |
 | 数据源   | 自研 `BaseSource` 抽象（`SQLiteSource` / `MySQLSource` + `pymysql`）                | 文件导入与直连 MySQL 同一套接口，上层问答链路不感知方言差异                      |
 | 安全    | 只读连接 / 只读事务 + 表白名单 + DDL·DML 黑名单 + 关系级聚合风险检测                                  | 「不报错但答错」的重复求和能被判出来                                     |
 | 存储    | `sqlite3` 标准库                                                                 | 分析库（只读）、历史库、审计库、导入数据集库、向量库                             |
 | 前端    | 原生 ES Modules + 手写 CSS / SVG 图表                                               | 10 个视图，免构建、无 CDN、断网可跑                                  |
-| 测试    | pytest 366 项（含本地假 OpenAI 端点的 live 链路）+ Node DOM 垫片                            | 后端全链路 + 前端 10 视图真实渲染                                   |
+| 测试    | pytest 376 项（含本地假 OpenAI 端点的 live 链路）+ Node DOM 垫片                            | 后端全链路 + 前端 10 视图真实渲染                                   |
 
 依赖只有 10 个：`langgraph`、`langchain-core`、`langchain-openai`、`fastapi`、`uvicorn`、  
 `python-dotenv`、`numpy`、`pymysql`、`pytest`、`httpx`。上游需要 20 个（含 `torch`、CUDA 运行时、  
@@ -966,21 +967,25 @@ SELECT SUM(f.rental_rate) FROM film;   -- 2980.00  ← 对
 `tests/test_value_index.py` 12 项锁住：高基数列不再消失、编码/名称分流、截断要报总数、  
 只回查确实不存在的名称、`LIKE` 片段里排除引号（探测 SQL 自己拼串，必须保证片段安全）。
 
-### 5.7 业务规则文档：不用前端也能上传，且按数据集隔离
+### 5.7 业务规则文档与外部参考：页面上就能改，规则按数据集隔离
 
 `search_docs` 查的是「怎么算」那类规则（退款算不算销售额、GMV 和销售额的差别），  
 和表结构无关，所以它不进 RAG 索引，而是查询时现读文件。
 
-**三条上传路径，写的是同一个文件** `data/knowledge/<数据集id>.md`：
+**四条写入路径，写的是同一个文件** `data/knowledge/<数据集id>.md`：
 
 | 方式 | 怎么做 | 什么时候用 |
 | --- | --- | --- |
+| 页面编辑 | 「数据集管理 → 详情」底部「业务规则文档」：直接改文本，或点「选本地 md / txt」导入整份文件 | 日常改一条规则 |
 | 命令行 | `python scripts/upload_knowledge.py --dataset builtin --file rules.md` | 服务没起、想批量灌 |
 | 接口 | `curl -X POST .../datasets/builtin/knowledge -d '{"text":"..."}'` | 服务在跑、想脚本化 |
 | 直接丢文件 | 存成 `data/knowledge/builtin.md` | 手边有现成 markdown |
 
-三条都不用改代码、不用重建索引：检索是查询时读文件，写完下一次提问就生效。  
-`--clear`（或空文本）表示删掉专属文件，退回全局 `faq.md`。
+页面那个框先读一次 `GET /datasets/{id}/knowledge`，所以显示的是**当前真正生效的那份**：  
+有专属文件亮「专属规则」，没有就亮「无专属 · 用全局兜底」并列出全局路径。  
+这样不会出现「我明明填了、系统却没用」的错觉。清空按钮删掉专属文件、退回全局，带二次确认。
+
+四条都不用改代码、不用重建索引：检索是查询时读文件，写完下一次提问就生效。
 
 **为什么要按数据集隔离。** 规则跨库通用（「退款不计入销售额」对哪个库都成立），  
 但口径会冲突：采购库里 `amount` 可能是含税价，零售那条规则套上去就是错的。之前只有一份  
@@ -993,12 +998,20 @@ SELECT SUM(f.rental_rate) FROM film;   -- 2980.00  ← 对
 | 有专属文件 | `scope=dataset`，`source=<数据集id>.md` | 直接用 |
 | 只有全局 | `scope=global` + 一句「未必适用于本数据集」 | 回答时说明依据来源，并提示确认口径 |
 
-**外部参考也挪进了文件**：`data/reference.json` 带 `source` / `updated_at` / `stale`，  
-改汇率不用动代码，工具返回里也带来源（模型能说出「这个汇率是哪天的」）。  
-文件缺失或写坏时回退代码内置值，`source` 里写明「已回退」，不会因为一个坏 JSON 让工具挂掉。
+**外部参考也在页面上改**：`设置 → 外部参考数据`，按主题分块，可增删主题与条目、  
+填「数据来源 / 更新日期 / 是否可能过期」。保存走 `POST /reference`，落到 `data/reference.json`。
 
-测试在 `tests/test_knowledge_scope.py`（11 项）：专属覆盖全局、两个数据集不串味、  
-接口读写与 404、参考文件覆盖与坏文件回退。
+不给一个整段 JSON 文本框，是因为这些值最终要拼进提示词，模型得知道「这个汇率是谁给的、  
+哪天的」，来源和日期就得和值放在一起编辑；按行改也比整段 JSON 少一个写错括号的机会。
+
+服务端照样再校验一遍（前端约束绕不过 curl）：主题名不能空、值必须是文字、单条 500 字以内、  
+上限 50 个主题 / 10 万字。不合规返回 400 并指明是哪一条，**一个字节都不落盘** —— 半对的参考表  
+比没有更危险：工具会照它回答，而且不报错。写盘用「临时文件 + 原子替换」，写到一半断电不会留下  
+坏 JSON；文件缺失或写坏时回退代码内置值，`source` 里写明「已回退」，工具不会因为一个坏文件挂掉。
+
+测试：`tests/test_knowledge_scope.py` 11 项（专属覆盖全局、两个数据集不串味、接口读写与 404、  
+参考文件覆盖与坏文件回退）+ `tests/test_reference_api.py` 10 项（读改写回环、三种不合规输入、  
+数字自动转文字、写完工具立刻读到新值、空主题被丢弃、目标目录不存在也能写）。
 
 ---
 
@@ -1026,7 +1039,7 @@ D:/rag
 │   ├── sql_guard.py          五层 SQL 安全闸门 + 意图-语句一致性 + recoverable 判定
 │   ├── db.py                 样例库、只读连接、HistoryStore
 │   ├── service.py            服务层：编排所有组件、数据集热切换
-│   ├── api.py                FastAPI 41 个接口 + 静态资源挂载
+│   ├── api.py                FastAPI 43 个接口 + 静态资源挂载
 │   ├── stream.py             节点级 SSE 事件
 │   ├── evaluate.py           Recall@k / MRR / 端到端准确率
 │   ├── eval_set.py           评测集加载 + 结果集比对（容差 / 单位 / 投影 / 失败归因）
@@ -1036,12 +1049,12 @@ D:/rag
 │   ├── observability.py      可观测双通道：LangSmith（需 Key）/ 本地 JSONL span 树
 │   ├── cache.py / conversation.py / viz.py / auth.py
 ├── web/                      免构建 ES Modules SPA（10 个视图 + 手写 CSS/SVG 图表）
-├── tests/                    366 项 pytest（含 test_eval_set.py 判分回归、test_live_stack.py 假端点、test_out_of_scope.py 数据集隔离、test_sql_risk.py 聚合风险与空外键丢行、test_observability.py 追踪开关、test_knowledge_scope.py 规则文档隔离、test_value_index.py 值域索引、test_react_result.py 结果回填、test_agent_hitl_flow.py 图级暂停/恢复、test_value_sampling_scale.py 值域采样规模）+ frontend_smoke.mjs
+├── tests/                    376 项 pytest（含 test_eval_set.py 判分回归、test_live_stack.py 假端点、test_out_of_scope.py 数据集隔离、test_sql_risk.py 聚合风险与空外键丢行、test_observability.py 追踪开关、test_knowledge_scope.py 规则文档隔离、test_reference_api.py 外部参考读写、test_value_index.py 值域索引、test_react_result.py 结果回填、test_agent_hitl_flow.py 图级暂停/恢复、test_value_sampling_scale.py 值域采样规模）+ frontend_smoke.mjs
 ├── eval/                     三层评测标注（retrieval / sql / agent 各一份 JSONL）+ 基线报告
 ├── scripts/seed_mysql_demo.py  38 表零售演示库建库灌数（MySQL 直连压测用）
 ├── scripts/run_eval.py       评测跑批入口（三层可单跑，产出 report.json）
 ├── scripts/show_trace.py     把本地 trace JSONL 打印成时间线树
-├── scripts/upload_knowledge.py 不用前端上传业务规则（--file / --text / --clear / --list）
+├── scripts/upload_knowledge.py 命令行上传业务规则（服务没起 / 批量灌时用；页面也能改）
 ├── data/                     样例库 / 口径文档 / 业务规则 FAQ（knowledge/）/ 外部参考 reference.json（运行时库 gitignore）
 ├── .venv/                    项目自带虚拟环境（gitignore）
 ├── .env.example / requirements.txt / pytest.ini / .gitignore
@@ -1051,7 +1064,7 @@ D:/rag
 
 ---
 
-## 7. API 清单（41 个业务接口）
+## 7. API 清单（43 个业务接口）
 
 | 方法         | 路径                                     | 说明                                 |
 | ---------- | -------------------------------------- | ---------------------------------- |
@@ -1085,6 +1098,8 @@ D:/rag
 | **POST**   | **`/datasets/{id}/ddl`**               | **上传建表语句并解析其中的外键（关系来源第二层）**        |
 | **GET**    | **`/datasets/{id}/knowledge`**         | **读该数据集的专属业务规则（没有则 scope=none）**    |
 | **POST**   | **`/datasets/{id}/knowledge`**         | **上传 / 清空专属业务规则，写完即生效（不建索引）**      |
+| **GET**    | **`/reference`**                       | **外部参考（汇率/单位/节假日/税率）+ 来源与路径**    |
+| **POST**   | **`/reference`**                       | **保存外部参考：结构校验后原子写盘，写完即生效**        |
 | **GET**    | **`/rag`**                             | **embedding / 向量库配置、带分数召回样例**      |
 | **POST**   | **`/evaluate/embeddings`**             | **embedding 策略对比（Recall@k / MRR）** |
 | **GET**    | **`/agent/status`**                    | **ReAct 可用状态与工具清单**                |
@@ -1096,7 +1111,7 @@ D:/rag
 | **POST**   | **`/memory/{thread_id}`**              | **显式写入一条偏好（不需要线索词）**               |
 | GET        | `/openapi-summary`、`/docs`             | 接口速查 / Swagger                     |
 
-> 统计口径：`/`、`/favicon.ico`、`/openapi-summary` 三条不计入「41 个业务接口」；同名路径的 GET 与 DELETE 各算一条。
+> 统计口径：`/`、`/favicon.ico`、`/openapi-summary` 三条不计入「43 个业务接口」；同名路径的 GET 与 DELETE 各算一条。
 
 写接口（导入、连接、激活、删除、口径、问答、Agent）可用 `BI_AUTH_ENABLED=1` + `BI_API_KEY` 开启鉴权。
 
@@ -1136,7 +1151,7 @@ curl -X POST http://127.0.0.1:8123/datasets \
 | Agent 自纠      | 「演示自纠」→ `revise` 回环 1 次 → 第二次 `validate` 通过 → `ok`                                                                                                                                                                                                                                                                             |
 | 安全拦截          | `DROP TABLE orders` → `blocked`、`steps` 无 `execute`、不进入 `revise`                                                                                                                                                                                                                                                               |
 | 数据导入          | CSV 4 行 → 独立库 → 自动激活 → 通用 SQL 返回 4 行 → 切回内置库                                                                                                                                                                                                                                                                                   |
-| 接口 / 静态资源     | 41 个业务接口 + 21 个静态资源全 200                                                                                                                                                                                                                                                                                                       |
+| 接口 / 静态资源     | 43 个业务接口 + 21 个静态资源全 200                                                                                                                                                                                                                                                                                                       |
 | MySQL 直连      | `sakila` 16 张基表 → 注册 → 索引 21 条 → 提问走真实 MySQL 返回 2 行；连接失败返回 400 且不落注册表；列表/详情不含密码                                                                                                                                                                                                                                                |
 | 表关系四层来源       | 人工声明 / 建表语句 / 真实外键 / 日志统计 / 命名推断，每条带来源与支持次数；`sakila` 探出 22 条（0.32s）；覆盖率不足时提示 INNER JOIN 会丢几行                                                                                                                                                                                                                                   |
 | 聚合口径风险        | 同一库两写法：`SUM(f.rental_rate) JOIN inventory` = **13517.19**（错），`SUM(f.rental_rate) FROM film` = **2980.00**（对），系统判 `high` 并给改写建议；`COUNT` 建议转 `COUNT(DISTINCT ...)`                                                                                                                                                               |
@@ -1144,7 +1159,7 @@ curl -X POST http://127.0.0.1:8123/datasets \
 | Agent 轨迹评测    | 8 条过程用例（工具选择 / 轮次 / 越界）；`offline` 如实返回 `available: false`，不把「没跑」记成 0 分；打分逻辑 10 项单测覆盖                                                                                                                                                                                                                                           |
 | 人工确认          | 图级验证：变更请求 → `awaiting_confirmation`（数据集数不变）→ 拒绝不写盘 → 批准恰好新建 1 个数据集；重复恢复不会重复执行                                                                                                                                                                                                                                                  |
 | 长期记忆          | 偏好只认「以后 / 默认 / 一律」线索词；6 轮压缩后摘要保留较早 4 行 + 最近 2 轮原文；注入按 `thread_id` 现拼系统提示词                                                                                                                                                                                                                                                      |
-| 代码规模          | 约 14200 行（Python 7164、前端 3396、测试 3640）                                                                                                                                                                                                                                                                                         |
+| 代码规模          | 约 14600 行（Python 7272、前端 3621、测试 3730）                                                                                                                                                                                                                                                                                         |
 
 一键复现：`python demo.py`（13 步，含导入演示并自动清理，跑完注册表只剩内置库）。
 
@@ -1164,7 +1179,7 @@ curl -X POST http://127.0.0.1:8123/datasets \
    SQL），另有 `bind_tools` + `ToolNode` 的 ReAct Agent 自主选工具；两条路径共用同一套  
    安全闸门。**主动说明「workflow 不是自主 Agent」**，比硬撑 Multi-Agent 更显判断力。
 3. **怎么证明有效**：`/evaluate` 的 Recall@k / MRR、`/evaluate/embeddings` 的策略对比、  
-   366 项测试、自纠轨迹与拦截轨迹都能当场翻代码验证；`verify_live.py` 与  
+   376 项测试、自纠轨迹与拦截轨迹都能当场翻代码验证；`verify_live.py` 与  
    `tests/test_live_stack.py` 还能证明 DeepSeek / 百炼确实收到了 HTTP 请求，不是规则兜底。
 
 **Agent 工程化的四个抓手**（这部分比「我用了 LangGraph」值钱）：
@@ -1243,8 +1258,11 @@ Tavily`——投这个岗位建议把技能栏收窄到项目真能支撑的词�
 - 规则文档已按数据集隔离，但**兜底那份仍是全局的**：没配专属规则的数据集读到的是 `faq.md`，  
   返回里标 `scope=global` 并附一句「未必适用于本数据集」。系统只负责标来源，**不判断「这条规则属于哪个库」**，  
   这件事仍然要人写；不写专属规则就退化成「一套规则打所有库」的老问题
-- 外部参考从代码常量挪到了 `data/reference.json`，但**值本身还是演示数据**（`stale=true`、来源写明  
+- 外部参考从代码常量挪到了 `data/reference.json`，页面上能改，但**值本身还是演示数据**（`stale=true`、来源写明  
   「内置演示数据」）。接真实汇率/节假日要另写同步任务，当前只是把「改数据」和「改代码」分开了
+- 页面上的「规则文档」只覆盖一份 markdown：**没有多文档、没有版本记录、没有生效范围**（改完就是最新，  
+  想看「上周那条规则是什么」只能翻 git）。也**没有权限分层**，能打开控制台的人都能改口径 —— 生产环境  
+  这里得拆成「谁提、谁批、谁发布」三步，现在一步做完
 - 可观测默认**全关**：不配 `LANGSMITH_API_KEY` 也不配 `BI_TRACE_LOG` 就什么都不记。本地通道只有  
   问答级和 SQL 执行级两层，没有节点级细粒度；LangSmith 通道的数据在境外，客户库不能直接开。  
   `trace_id`（审计流水号）与 LangSmith 的 `run_id` 是两套标识，通过返回体的 `trace` 字段关联，不是同一个值
