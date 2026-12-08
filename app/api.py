@@ -30,7 +30,27 @@ app = FastAPI(
 
 WEB_DIR = Path(settings.web_dir)
 WEB_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """前端文件名不带内容哈希，必须让浏览器每次回源校验。
+
+    `FileResponse` 只带 last-modified，浏览器会按启发式规则直接吃本地缓存 ——
+    于是改完 `web/js` 刷新页面还是旧代码，新加的功能「看不见」，还以为是后端没生效
+    （这个坑真踩过：数据集详情里新加的入口只有 Ctrl+F5 才出现）。
+    no-cache 的意思是「可以缓存，但每次拿 ETag 回来问」：没变回 304 不费流量，变了立刻更新。
+
+    为什么不用 `@app.middleware("http")`：静态文件是流式响应，中间件改 headers
+    对它不生效（试过，给 JSON 响应加得上、给 FileResponse 加不上），所以在源头加。
+    """
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
+
+app.mount("/static", NoCacheStaticFiles(directory=str(WEB_DIR)), name="static")
 
 
 class QueryRequest(BaseModel):
@@ -125,7 +145,12 @@ def index():
             "<h1>Retail Insight BI</h1><p>前端资源未找到，请确认 web/ 目录。</p>",
             media_type="text/html; charset=utf-8",
         )
-    return FileResponse(page, media_type="text/html; charset=utf-8")
+    return FileResponse(
+        page,
+        media_type="text/html; charset=utf-8",
+        # 首页同样不允许「本地缓存直接用」：入口页变旧，里面引用的还是旧 JS
+        headers={"Cache-Control": "no-cache, must-revalidate"},
+    )
 
 
 @app.get("/favicon.ico", include_in_schema=False)
