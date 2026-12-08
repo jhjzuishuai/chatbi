@@ -56,6 +56,12 @@ class NotesRequest(BaseModel):
     notes: str = Field(..., max_length=20000)
 
 
+class KnowledgeRequest(BaseModel):
+    """数据集专属业务规则文档。空字符串 = 清空，退回全局规则库。"""
+
+    text: str = Field(default="", max_length=200_000)
+
+
 class RelationsRequest(BaseModel):
     """人工声明表关系：一行一条，空字符串表示清空（退回自动探测）。"""
 
@@ -324,6 +330,24 @@ def datasets_delete(dataset_id: str) -> dict:
 @app.post("/datasets/{dataset_id}/notes", dependencies=[Depends(require_api_key)])
 def datasets_notes(dataset_id: str, req: NotesRequest) -> dict:
     data = service.update_notes(dataset_id, req.notes)
+    if data is None:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    return data
+
+
+@app.get("/datasets/{dataset_id}/knowledge")
+def datasets_knowledge(dataset_id: str) -> dict:
+    """看某个数据集当前用的是哪份规则文档（专属 / 无 / 全局兜底）。"""
+    data = service.dataset_knowledge(dataset_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="数据集不存在")
+    return data
+
+
+@app.post("/datasets/{dataset_id}/knowledge", dependencies=[Depends(require_api_key)])
+def datasets_knowledge_update(dataset_id: str, req: KnowledgeRequest) -> dict:
+    """不用前端也能上传：curl 把 markdown 文本 POST 上来即可，写完立刻生效。"""
+    data = service.update_knowledge(dataset_id, req.text)
     if data is None:
         raise HTTPException(status_code=404, detail="数据集不存在")
     return data

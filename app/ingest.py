@@ -28,6 +28,8 @@ _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _MAX_COLS = 60
 _MAX_CELL = 2000
 _MAX_CONTENT = 5 * 1024 * 1024
+# 业务规则文档是纯文本：20 万字足够写完整套口径，再大就该拆数据集而不是塞一篇
+_MAX_KNOWLEDGE = 200_000
 
 
 @dataclass
@@ -40,6 +42,7 @@ class DatasetMeta:
     columns: list[dict] = field(default_factory=list)
     db_path: str = ""
     notes_path: str = ""
+    knowledge_path: str = ""
     created_at: float = 0.0
     builtin: bool = False
     notes: str = ""
@@ -164,6 +167,7 @@ class DatasetManager:
         builtin_db: str | Path,
         builtin_notes: str | Path,
         max_rows: int = 5000,
+        knowledge_dir: str | Path | None = None,
     ) -> None:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
@@ -171,6 +175,10 @@ class DatasetManager:
         self.builtin_db = Path(builtin_db)
         self.builtin_notes = Path(builtin_notes)
         self.max_rows = max_rows
+        # 业务规则文档统一放在 knowledge 目录，文件名就是数据集 id：
+        # 这样「往目录里丢一个 <id>.md」就等于上传，不需要前端，也不需要重启
+        self.knowledge_dir = Path(knowledge_dir or (self.builtin_notes.parent / "knowledge"))
+        self.knowledge_dir.mkdir(parents=True, exist_ok=True)
         self._state: dict = {"active": "builtin", "datasets": []}
         self._load()
         self._ensure_builtin()
@@ -459,6 +467,8 @@ class DatasetManager:
             for p in folder.iterdir():
                 p.unlink(missing_ok=True)
             folder.rmdir()
+        # 规则文档不在数据集目录里（要能被「直接丢文件」发现），要单独清掉
+        self.knowledge_path_for(dataset_id).unlink(missing_ok=True)
         return True
 
     def update_notes(self, dataset_id: str, notes: str) -> dict:
@@ -471,6 +481,48 @@ class DatasetManager:
         p = Path(item["notes_path"])
         p.write_text(str(notes or "").strip() + "\n", encoding="utf-8")
         item["notes"] = str(notes or "").strip()
+        self._save()
+        return dict(item)
+
+    # ------------------------------------------------------------ 业务规则文档
+    def knowledge_path_for(self, dataset_id: str) -> Path:
+        """数据集专属规则文件的位置（只算路径，不判断是否存在）。
+
+        命名规则「目录 + 数据集 id」是为了让「上传」等于「丢文件」：
+        把 rules.md 拷成 <knowledge_dir>/builtin.md 就生效，不用调接口、不用重启。
+        """
+        return self.knowledge_dir / f"{_safe_ident(dataset_id, '数据集 id')}.md"
+
+    def knowledge_text(self, dataset_id: str) -> dict:
+        item = self.get(dataset_id)
+        if item is None:
+            raise ValueError("数据集不存在")
+        p = self.knowledge_path_for(dataset_id)
+        if not p.exists():
+            # scope=none 表示「没有专属规则」，调用方据此决定要不要退回全局 faq.md
+            return {"dataset": dataset_id, "scope": "none", "path": str(p), "text": ""}
+        return {
+            "dataset": dataset_id,
+            "scope": "dataset",
+            "path": str(p),
+            "text": p.read_text(encoding="utf-8"),
+        }
+
+    def update_knowledge(self, dataset_id: str, text: str) -> dict:
+        """写入 / 清空某个数据集的专属规则。空字符串 = 删除，退回全局兜底。"""
+        item = self.get(dataset_id)
+        if item is None:
+            raise ValueError("数据集不存在")
+        p = self.knowledge_path_for(dataset_id)
+        body = str(text or "").strip()
+        if not body:
+            p.unlink(missing_ok=True)
+            item["knowledge_path"] = ""
+        else:
+            if len(body) > _MAX_KNOWLEDGE:
+                raise ValueError(f"规则文档过长（上限 {_MAX_KNOWLEDGE} 字）")
+            p.write_text(body + "\n", encoding="utf-8")
+            item["knowledge_path"] = str(p)
         self._save()
         return dict(item)
 

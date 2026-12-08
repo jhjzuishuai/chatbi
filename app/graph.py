@@ -69,6 +69,7 @@ class BIRuntime:
         notes_path: str | Path | None = None,
         namespace: str | None = None,
         source=None,
+        knowledge_path: str | Path | None = None,
     ) -> None:
         self.settings = settings
         if source is not None:
@@ -99,6 +100,10 @@ class BIRuntime:
         self.schema = build_schema_store(
             settings, self.db_path, self.notes_path, self.namespace, source=self.source
         )
+        # 业务规则文档的「候选路径」：专属文件不存在时由工具层回退到全局 faq.md。
+        # 存候选而不是解析结果，是为了「往目录里丢文件」能立刻生效，不用重启。
+        # 没传就保持 None：表示没有数据集概念，工具层直接用全局规则库。
+        self.knowledge_path = Path(knowledge_path) if knowledge_path else None
         self.relations = self.schema.relations
         self.generator = build_generator(
             settings, self.table_names, dialect=getattr(self.source, "dialect", "sqlite")

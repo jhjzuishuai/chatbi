@@ -42,6 +42,7 @@ class ChatBIService:
         self.datasets = DatasetManager(
             settings.datasets_dir, settings.db_path, settings.schema_notes,
             max_rows=settings.max_upload_rows,
+            knowledge_dir=settings.knowledge_dir,
         )
         # 测试用自定义 Settings（db_path 指向 tmp）时不读注册表，避免串库
         self._registry_enabled = (
@@ -71,6 +72,7 @@ class ChatBIService:
             notes_path=self.active_notes_path,
             namespace=self.active_dataset,
             source=source,
+            knowledge_path=self._knowledge_for(self.active_dataset),
         )
         self.store = HistoryStore(settings.history_path)
         self._results: dict[str, tuple[list[str], list[dict[str, Any]]]] = {}
@@ -313,6 +315,7 @@ class ChatBIService:
             notes_path=self.active_notes_path,
             namespace=dataset_id,
             source=source,
+            knowledge_path=self._knowledge_for(dataset_id),
         )
         self.catalog = DataCatalog(
             self.active_db_path, self.active_notes_path, self.runtime.schema.items,
@@ -461,6 +464,33 @@ class ChatBIService:
             )
             self.cache.clear()
         return {"dataset": dataset_id, **self._rebuild_summary()}
+
+    # ------------------------------------------------------------ 业务规则文档
+    def _knowledge_for(self, dataset_id: str) -> Path:
+        """专属规则文件的候选路径；文件不存在时由工具层回退到全局 faq.md。"""
+        try:
+            return self.datasets.knowledge_path_for(dataset_id)
+        except (ValueError, OSError):
+            return self.settings.knowledge_path
+
+    def dataset_knowledge(self, dataset_id: str) -> dict | None:
+        try:
+            data = self.datasets.knowledge_text(dataset_id)
+        except ValueError:
+            return None
+        data["active"] = dataset_id == self.active_dataset
+        data["global_path"] = str(self.settings.knowledge_path)
+        return data
+
+    def update_knowledge(self, dataset_id: str, text: str) -> dict | None:
+        """写入 / 清空专属规则。不重建索引：检索是查询时读文件，写完立刻生效。"""
+        if self.datasets.get(dataset_id) is None:
+            return None
+        self.datasets.update_knowledge(dataset_id, text)
+        if dataset_id == self.active_dataset:
+            self.runtime.knowledge_path = self.datasets.knowledge_path_for(dataset_id)
+            self.cache.clear()
+        return {"dataset": dataset_id, "knowledge": self.dataset_knowledge(dataset_id)}
 
     def _rebuild_summary(self) -> dict:
         source = getattr(self.runtime, "source", None)

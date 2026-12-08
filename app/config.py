@@ -74,8 +74,18 @@ class Settings:
     # 压缩前的保留轮数：更早的对话压成一行摘要，避免上下文无限增长
     memory_keep_turns: int = int(os.getenv("BI_MEMORY_KEEP_TURNS", "4"))
     # 业务知识库（规则/FAQ），与「表结构口径」分开放：前者讲怎么算，后者讲有什么
+    # 知识库按数据集隔离：目录下 <数据集id>.md 是专属规则，faq.md 是全局兜底
+    # 隔离的原因：口径绝对不能跨库（amount 在采购库可能是含税价），规则可以跨库但要标来源
     knowledge_path: Path = Path(
         os.getenv("BI_KNOWLEDGE_PATH", str(ROOT / "data" / "knowledge" / "faq.md"))
+    )
+    knowledge_dir: Path = Path(
+        os.getenv("BI_KNOWLEDGE_DIR", str(ROOT / "data" / "knowledge"))
+    )
+    # 外部参考（汇率/单位/节假日/税率）：从代码常量挪到文件，带来源与更新日期
+    # 文件不存在或解析失败时回退内置默认值，不会因为一个坏 JSON 让工具整体挂掉
+    reference_path: Path = Path(
+        os.getenv("BI_REFERENCE_PATH", str(ROOT / "data" / "reference.json"))
     )
     # 人工确认：变更类动作先登记为待确认提案，用户批准后才真的写
     hitl_enabled: bool = os.getenv("BI_HITL_ENABLED", "1").lower() in ("1", "true", "yes")

@@ -54,3 +54,6 @@ os.environ["BI_AUDIT_PATH"] = str(_SANDBOX / "audit.db")
 # 下次在网页上提问时莫名多出几条「金额单位=万元」。
 os.environ["BI_MEMORY_PATH"] = str(_SANDBOX / "memory.json")
 os.environ["BI_APPROVAL_PATH"] = str(_SANDBOX / "approvals.json")
+# 业务规则文档同样按数据集落盘：不隔离的话，测试里上传的规则会留在用户真实的
+# data/knowledge/<数据集id>.md，下次问答就拿着测试文案当业务口径。
+os.environ["BI_KNOWLEDGE_DIR"] = str(_SANDBOX / "knowledge")

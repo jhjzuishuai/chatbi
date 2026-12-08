@@ -26,8 +26,8 @@ from .embeddings import tokenize
 from .hitl import validate_write
 from .sql_guard import execute_readonly, syntax_check, validate_sql
 
-# 演示用的「外部参考数据」：模拟调第三方接口。真实项目里换成 HTTP 调用即可，
-# 关键是保留同一套契约：有来源、有失败态、不编造。
+# 演示用的「外部参考数据」：内置默认值，文件缺失或写坏时用它兜底。
+# 正式数据放 data/reference.json（带来源与更新日期），改它不用动代码。
 _REFERENCE: dict[str, dict[str, str]] = {
     "汇率": {
         "USD/CNY": "7.10（演示数据，非实时）",
@@ -48,6 +48,40 @@ _REFERENCE: dict[str, dict[str, str]] = {
         "说明": "仅作参考，实际以财务口径为准",
     },
 }
+
+# 按 (路径, mtime, size) 缓存：每轮问答都要读一次文件，读盘不能成为热点
+_REF_CACHE: dict[str, tuple[float, int, dict]] = {}
+
+
+def load_reference(settings) -> tuple[dict, dict]:
+    """返回 (主题字典, 元信息)。文件不存在或格式不对 → 回退内置常量，不抛异常。"""
+    fallback = {"source": "builtin-reference", "stale": True, "updated_at": ""}
+    path = Path(getattr(settings, "reference_path", "") or "")
+    if not str(path or ""):
+        return _REFERENCE, fallback
+    try:
+        stat = path.stat()
+    except OSError:
+        return _REFERENCE, fallback
+    key = str(path)
+    hit = _REF_CACHE.get(key)
+    if hit and hit[0] == stat.st_mtime and hit[1] == stat.st_size:
+        payload = hit[2]
+    else:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return _REFERENCE, {**fallback, "source": f"{path.name} 解析失败，已回退内置值"}
+        if not isinstance(payload, dict) or not isinstance(payload.get("topics"), dict):
+            return _REFERENCE, {**fallback, "source": f"{path.name} 缺少 topics 字段，已回退内置值"}
+        _REF_CACHE[key] = (stat.st_mtime, stat.st_size, payload)
+    meta = {
+        "source": str(payload.get("source") or path.name),
+        "stale": bool(payload.get("stale", False)),
+        "updated_at": str(payload.get("updated_at") or ""),
+    }
+    return payload["topics"], meta
+
 
 
 def _split_sections(text: str) -> list[dict]:
@@ -132,11 +166,20 @@ def build_tools(runtime) -> list[StructuredTool]:
 
     def search_docs(query: str) -> str:
         """业务规则文档检索：与表结构无关的「怎么算」问题走这里。"""
-        path = Path(getattr(runtime.settings, "knowledge_path", "") or "")
-        if not path.exists():
+        # 专属规则优先，全局 faq.md 兜底：规则跨库通用，但不同库的口径会冲突，
+        # 所以每条结果都带 scope，让模型知道「这条依据来自本数据集还是全局默认」。
+        settings = getattr(runtime, "settings", None)
+        own_raw = getattr(runtime, "knowledge_path", None)
+        own = Path(own_raw) if own_raw else None
+        glob = Path(getattr(settings, "knowledge_path", "") or "")
+        if own and own.exists():
+            path, scope = own, "dataset"
+        elif glob and glob.exists():
+            path, scope = glob, "global"
+        else:
             return json.dumps(
-                {"status": "no_knowledge", "documents": [],
-                 "reason": f"业务知识库不存在：{path}"},
+                {"status": "no_knowledge", "documents": [], "scope": "none",
+                 "reason": f"规则文档不存在：未找到 {own or glob}"},
                 ensure_ascii=False,
             )
         try:
@@ -155,36 +198,42 @@ def build_tools(runtime) -> list[StructuredTool]:
             if hit:
                 scored.append((hit / (len(q_tokens) or 1), hit, section))
         scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-        return json.dumps(
-            {
-                "status": "ok" if scored else "no_match",
-                "documents": [
-                    {"title": s["title"], "text": s["text"][:600], "score": round(score, 3)}
-                    for score, _, s in scored[:3]
-                ],
-                "source": str(path.name),
-            },
-            ensure_ascii=False,
-        )
+        payload = {
+            "status": "ok" if scored else "no_match",
+            "documents": [
+                {"title": s["title"], "text": s["text"][:600], "score": round(score, 3)}
+                for score, _, s in scored[:3]
+            ],
+            "source": str(path.name),
+            "dataset": getattr(runtime, "namespace", ""),
+            "scope": scope,
+        }
+        if scope == "global":
+            # 兜底命中不等于「适用于当前库」：不提示，模型会把零售规则套到采购数据上
+            payload["note"] = (
+                "当前数据集没有专属规则，以下取自全局规则库，未必适用于本数据集；"
+                "回答时请说明依据来自全局规则，并提示用户确认口径。"
+            )
+        return json.dumps(payload, ensure_ascii=False)
 
     def lookup_reference(topic: str) -> str:
         """查系统外的参考数据；命中不到就明说，不要猜。"""
+        topics, meta = load_reference(getattr(runtime, "settings", None))
         key = str(topic or "").strip()
         if not key:
             return json.dumps(
-                {"status": "not_found", "available": sorted(_REFERENCE)},
+                {"status": "not_found", "available": sorted(topics), **meta},
                 ensure_ascii=False,
             )
-        for name, entries in _REFERENCE.items():
+        for name, entries in topics.items():
             if name in key or key in name:
                 return json.dumps(
-                    {"status": "ok", "topic": name, "entries": entries,
-                     "source": "builtin-reference", "stale": True},
+                    {"status": "ok", "topic": name, "entries": entries, **meta},
                     ensure_ascii=False,
                 )
         return json.dumps(
-            {"status": "not_found", "topic": key, "available": sorted(_REFERENCE),
-             "hint": "没有该主题的参考数据，不要自行编造数值"},
+            {"status": "not_found", "topic": key, "available": sorted(topics),
+             "hint": "没有该主题的参考数据，不要自行编造数值", **meta},
             ensure_ascii=False,
         )
 
