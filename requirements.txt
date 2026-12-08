@@ -1,0 +1,14 @@
+langgraph>=1.0
+langchain-core>=1.0
+langchain-openai>=1.0
+fastapi>=0.115
+uvicorn>=0.30
+python-dotenv>=1.0
+numpy>=1.26
+pymysql>=1.1
+pytest>=8.0
+httpx>=0.27
+
+# ---- 可选后端（默认不装，保持零额外依赖）----
+# 向量库换 chromadb：装完把 BI_VECTOR_BACKEND 改成 chroma
+# langchain-chroma>=0.2
