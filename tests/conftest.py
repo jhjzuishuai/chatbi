@@ -57,3 +57,6 @@ os.environ["BI_APPROVAL_PATH"] = str(_SANDBOX / "approvals.json")
 # 业务规则文档同样按数据集落盘：不隔离的话，测试里上传的规则会留在用户真实的
 # data/knowledge/<数据集id>.md，下次问答就拿着测试文案当业务口径。
 os.environ["BI_KNOWLEDGE_DIR"] = str(_SANDBOX / "knowledge")
+# 外部参考（汇率/节假日）也一样：接口测试会往里写，不隔离就把仓库里的
+# data/reference.json 改成了测试文案，下次演示汇率莫名其妙变成用例值。
+os.environ["BI_REFERENCE_PATH"] = str(_SANDBOX / "reference.json")

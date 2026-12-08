@@ -62,6 +62,13 @@ export const api = {
     { method: 'POST', body: { text } }),
   updateDdl: (id, text) => request(`/datasets/${encodeURIComponent(id)}/ddl`,
     { method: 'POST', body: { text } }),
+  // 数据集专属业务规则文档：GET 看当前用哪份，POST 上传（空串 = 清空退回全局）
+  datasetKnowledge: (id) => request(`/datasets/${encodeURIComponent(id)}/knowledge`),
+  updateKnowledge: (id, text) => request(`/datasets/${encodeURIComponent(id)}/knowledge`,
+    { method: 'POST', body: { text } }),
+  // 外部参考（汇率/单位/节假日/税率）：读写 data/reference.json
+  reference: () => request('/reference'),
+  updateReference: (payload) => request('/reference', { method: 'POST', body: payload }),
   testConnection: (payload) => request('/datasets/test-connection', { method: 'POST', body: payload }),
   connectDatabase: (payload) => request('/datasets/connect', { method: 'POST', body: payload }),
   rag: () => request('/rag'),

@@ -32,6 +32,7 @@ from .memory import LongTermMemory
 from .react_agent import ReactBIAgent
 from .schema_store import SchemaStore
 from .stream import iter_events
+from .tools import load_reference, save_reference
 from .viz import recommend
 from langchain_core.vectorstores import InMemoryVectorStore
 
@@ -491,6 +492,35 @@ class ChatBIService:
             self.runtime.knowledge_path = self.datasets.knowledge_path_for(dataset_id)
             self.cache.clear()
         return {"dataset": dataset_id, "knowledge": self.dataset_knowledge(dataset_id)}
+
+    # ------------------------------------------------------------ 外部参考
+    def reference_document(self) -> dict:
+        """系统外的参考数据（汇率/单位/节假日/税率）：连同来源与实际生效的路径一起给前端。
+
+        注意返回的 topics 可能是文件里的，也可能是内置兜底值 —— 两者都带 meta.source，
+        前端据此显示「当前用的是哪一份」，避免用户在页面上改了半天空值。
+        """
+        topics, meta = load_reference(self.settings)
+        path = Path(getattr(self.settings, "reference_path", "") or "")
+        return {
+            "topics": topics,
+            "meta": meta,
+            "path": str(path),
+            "exists": bool(str(path)) and path.exists(),
+            "using_builtin": meta.get("source") == "builtin-reference",
+        }
+
+    def update_reference(self, payload: dict) -> dict:
+        """前端保存外部参考：校验 → 原子写盘 → 立刻回读，返回的就是下次问答会用的值。"""
+        doc = save_reference(
+            self.settings,
+            payload.get("topics") or {},
+            source=payload.get("source") or "",
+            updated_at=payload.get("updated_at") or "",
+            stale=bool(payload.get("stale")),
+            note=payload.get("note") or "",
+        )
+        return {"ok": True, "saved": doc["topics"], **self.reference_document()}
 
     def _rebuild_summary(self) -> dict:
         source = getattr(self.runtime, "source", None)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, Response, StreamingResponse
@@ -60,6 +61,20 @@ class KnowledgeRequest(BaseModel):
     """数据集专属业务规则文档。空字符串 = 清空，退回全局规则库。"""
 
     text: str = Field(default="", max_length=200_000)
+
+
+class ReferenceRequest(BaseModel):
+    """外部参考数据（汇率 / 单位换算 / 节假日 / 税率）。
+
+    值统一按文字存：这些东西最终要拼进提示词，保持「7.10（演示数据）」这样的
+    来源标注比存成浮点数更有用 —— 模型能看见「这是哪来的、什么时候的」。
+    """
+
+    topics: dict[str, Any] = Field(default_factory=dict)
+    source: str = Field(default="本地编辑", max_length=200)
+    updated_at: str = Field(default="", max_length=32)
+    stale: bool = False
+    note: str = Field(default="", max_length=2000)
 
 
 class RelationsRequest(BaseModel):
@@ -351,6 +366,22 @@ def datasets_knowledge_update(dataset_id: str, req: KnowledgeRequest) -> dict:
     if data is None:
         raise HTTPException(status_code=404, detail="数据集不存在")
     return data
+
+
+@app.get("/reference")
+def reference_document() -> dict:
+    """外部参考：返回实际生效的主题表 + 来源 + 路径（内置兜底时 using_builtin=True）。"""
+    return service.reference_document()
+
+
+@app.post("/reference", dependencies=[Depends(require_api_key)])
+def reference_update(req: ReferenceRequest) -> dict:
+    """保存外部参考。写盘后工具层下一次调用就读到新值，不用重启。"""
+    try:
+        return service.update_reference(req.model_dump())
+    except ValueError as exc:
+        # 校验失败给 400 而不是 500：这是「你填的内容不合规」，不是系统故障
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/datasets/{dataset_id}/relations")

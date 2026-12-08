@@ -176,6 +176,19 @@ const FIXTURES = {
     columns: [{ name: 'amount', type: 'REAL' }], notes: 'GMV 只统计已完成订单',
     preview: { columns: ['id', 'amount'], rows: [{ id: 1, amount: 320.5 }] },
   },
+  // 规则文档：scope=none 表示「没有专属规则，用全局兜底」——渲染分支要靠它
+  '/datasets/builtin/knowledge': {
+    dataset: 'builtin', scope: 'none', path: 'D:/rag/data/knowledge/builtin.md',
+    text: '', global_path: 'D:/rag/data/knowledge/faq.md', active: true,
+  },
+  '/reference': {
+    topics: {
+      汇率: { 'USD/CNY': '7.10（演示数据，非实时）' },
+      节假日: { '2026 春节': '2 月 17 日 - 2 月 23 日' },
+    },
+    meta: { source: '内置演示数据（非实时）', stale: true, updated_at: '2026-12-08' },
+    path: 'D:/rag/data/reference.json', exists: true, using_builtin: false,
+  },
   '/rag': {
     backend: {
       embedding: { backend: 'hash', model: 'feature-hashing-256d', semantic: false,

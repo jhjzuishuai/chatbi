@@ -192,7 +192,95 @@ function detailHtml() {
         <button class="btn btn-sm btn-primary" id="dsDdlSave">${icon('check', 13)} 保存建表语句并重建索引</button>
         <span class="text-muted" style="font-size:11px">对应后端：POST /datasets/{id}/ddl</span>
       </div>
+      <div class="section-title" style="margin-top:16px">业务规则文档（「退款算不算销售额」这类问题）</div>
+      <div class="text-muted" style="font-size:11.5px;margin-bottom:8px">
+        这里写的是<b>怎么算、算不算</b>的业务规则，不是字段说明。表结构里查不到这类知识，
+        模型没有它就会把口径用错，而且不报错。专属规则优先；没填则用全局规则库并标注来源。
+      </div>
+      <div id="dsKnowledgeBox" class="text-muted" style="font-size:12px">加载中…</div>
     </section>`;
+}
+
+/* ---------------------------------------------------------------
+   业务规则文档编辑器
+   为什么是「填文本 + 选文件」，而不是单给一个上传控件：
+   规则往往是一次只改一条（比如财务说退款要冲减），能直接在框里改比
+   每次重新导出整份 md 再上传顺手；选文件则用于首次导入已有文档。
+   --------------------------------------------------------------- */
+function knowledgeEditor(k) {
+  const own = k.scope === 'dataset';
+  return `
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px">
+      ${own ? badge('专属规则', 'green') : badge('无专属 · 用全局兜底', 'gray')}
+      <span class="mono text-muted" style="font-size:11px">${escapeHtml(k.path || '')}</span>
+    </div>
+    ${own ? '' : `<div class="text-muted" style="font-size:11.5px;margin-bottom:6px">
+      当前没有专属规则，回答规则类问题时会读全局 <span class="mono">${escapeHtml(k.global_path || 'faq.md')}</span>，
+      并在结果里标明「未必适用于本数据集」。想让本库有独立口径，就在下面写。 </div>`}
+    <textarea id="dsKnowledgeEdit" class="input mono" rows="6" placeholder="## 退款规则&#10;退款单独记录，不计入销售额；销售额只统计状态为已完成的订单。&#10;&#10;## 对账差异&#10;财务口径含税，运营口径不含税，两者相差 13%。">${escapeHtml(k.text || '')}</textarea>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-sm btn-primary" id="dsKnowledgeSave">${icon('check', 13)} 保存规则</button>
+      <label class="btn btn-sm" style="cursor:pointer">${icon('download', 13)} 选本地 md / txt
+        <input id="dsKnowledgeFile" type="file" accept=".md,.markdown,.txt" style="display:none"></label>
+      ${own ? `<button class="btn btn-sm btn-danger" id="dsKnowledgeClear">${icon('trash', 13)} 清空（退回全局）</button>` : ''}
+      <span class="text-muted" style="font-size:11px">规则不进向量库，写完下一次提问即生效</span>
+    </div>`;
+}
+
+async function loadKnowledge(container, id) {
+  const box = qs('#dsKnowledgeBox', container);
+  if (!box) return;
+  const k = await safe(() => api.datasetKnowledge(id), null);
+  if (!k) { box.innerHTML = `<div class="text-muted" style="font-size:12px">规则文档读取失败，可直接用接口或命令行上传</div>`; return; }
+  box.innerHTML = knowledgeEditor(k);
+  bindKnowledge(container, id);
+}
+
+function bindKnowledge(container, id) {
+  const file = qs('#dsKnowledgeFile', container);
+  if (file && typeof FileReader !== 'undefined') {
+    file.onchange = () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const box = qs('#dsKnowledgeEdit', container);
+        if (box) box.value = String(reader.result || '');
+        toast({ type: 'info', title: '已读入文件', message: `${f.name}：确认内容后点「保存规则」才生效` });
+      };
+      reader.readAsText(f, 'utf-8');
+    };
+  }
+
+  const save = qs('#dsKnowledgeSave', container);
+  if (save) save.onclick = async () => {
+    const text = qs('#dsKnowledgeEdit', container)?.value || '';
+    save.disabled = true;
+    const r = await safe(() => api.updateKnowledge(id, text), null);
+    save.disabled = false;
+    if (!r) return;
+    const own = r.knowledge?.scope === 'dataset';
+    toast({
+      type: 'success',
+      title: own ? '专属规则已保存' : '已清空，回到全局规则',
+      message: own ? '这个数据集以后问规则类问题，优先读它' : '规则类问题将读全局规则库，并标注来源',
+    });
+    bus.emit('dataset:changed', r);
+    loadKnowledge(container, id);
+  };
+
+  const clear = qs('#dsKnowledgeClear', container);
+  if (clear) clear.onclick = async () => {
+    const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
+      ? window.confirm('清空后这个数据集就没有专属规则了，规则类问题会回到全局规则库。继续？')
+      : true;
+    if (!ok) return;
+    const r = await safe(() => api.updateKnowledge(id, ''), null);
+    if (!r) return;
+    toast({ type: 'success', title: '已清空', message: '回到全局规则库兜底' });
+    bus.emit('dataset:changed', r);
+    loadKnowledge(container, id);
+  };
 }
 
 async function load() {
@@ -325,8 +413,11 @@ function bind(container) {
 }
 
 function bindDetail(container) {
+  if (!state.detail) return;
+  // 规则文档是异步取的（详情接口不返回它），渲染完卡片再单独填充
+  loadKnowledge(container, state.detail.id);
   const btn = qs('#dsNotesSave', container);
-  if (!btn || !state.detail) return;
+  if (!btn) return;
   const id = state.detail.id;
   const after = (r, title) => {
     if (!r) return;
