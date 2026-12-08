@@ -242,30 +242,6 @@ SSE 流式接口固定走工作流，因为 ReAct 没有节点级进度事件。
 至少 1 次、触发自纠 +1 次、ReAct 每轮 1 次；缓存命中不再调模型。真实 Key 只放 `.env`  
 （已 gitignore），`verify_live.py` 不打印明文。不填 Key 时 355 项测试仍可全离线跑通（1 项 chroma 后端跳过）。
 
-### 1.3 Docker 一键启动（不需要本机装 Python）
-
-```bash
-docker compose up --build     # 首次构建约 1~2 分钟，之后秒起
-# 浏览器打开 http://127.0.0.1:8000
-```
-
-三个设计点：
-
-1. **依赖分层缓存**：`requirements.txt` 单独一层，只改业务代码时不会重装 numpy / langgraph。
-2. **密钥不进镜像**：`.env` 在 `.dockerignore` 里，密钥由 `env_file` 在运行时注入；  
-   镜像里也没有 `.venv`、`.pytest_tmp`、本机数据库。
-3. **数据挂回宿主机**：`data/` 以 bind mount 方式映射，容器里重建的向量索引、写入的审计  
-   记录，退出后仍在。
-
-容器内用 `uvicorn app.api:app --host 0.0.0.0 --port 8000` 启动（不走 `run.py`——那个入口会  
-开浏览器、还会自动换端口）；健康检查用 Python 自带 `urllib` 打 `/health`，不为探活多装 curl；  
-进程以非 root 用户 `appuser` 运行。
-
-> 不想花钱调模型时，把 `.env` 里的 `BI_MODE` 改成 `offline`，容器里照样能跑通全流程  
-> （哈希向量 + 规则降级）。
-
----
-
 ## 2. 技术栈
 
 | 层次    | 技术                                                                            | 在项目里的作用                                                |
